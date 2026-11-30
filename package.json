@@ -9,7 +9,7 @@
     "./package.json": "./package.json",
     "./lib/*": "./lib/*"
   },
-  "description": "DSH 插件：上下文压力到阈值时，把当前工作交接给一个新会话（文件式交接包 + handoff_now 工具 + HTTP 接口），交接完成后自动终止原会话。",
+  "description": "DSH 插件：上下文压力到阈值时把工作交接给新会话，交接完成后终止原会话（修复原版交接后旧会话仍继续回复的 bug）。",
   "license": "MIT",
   "homepage": "https://github.com/Lipeinh/dsh-session-handoff#readme",
   "bugs": {

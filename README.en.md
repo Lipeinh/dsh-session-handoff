@@ -2,9 +2,18 @@
 
 English | [中文](README.md)
 
+> **This repository is an improved fork of [easerlee](https://github.com/easerlee)'s
+> [dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff).**
+>
+> The upstream version already hands a session off to a new one, but **the old session keeps replying and
+> keeps calling tools afterwards**, so both run at once. The core change here is:
+> **the old session is terminated as soon as the handoff completes.** Everything else (trigger conditions,
+> package contents, client-side switching) follows the upstream design, with thanks to its author.
+> The original copyright notice is kept in [LICENSE](LICENSE).
+
 A DSH plugin that **hands the current work off to a fresh session** once context pressure reaches a threshold.
 
-Long sessions degrade near the end (author's own observation: "thinking but not outputting" starts around
+Long sessions degrade near the end (the upstream author's own observation: "thinking but not outputting" starts around
 70% context). DSH's built-in compaction compresses *in place* — it replaces the original history with a
 summary. This plugin takes the other road: **open a new session and carry over a reviewable handoff
 package**, leaving the old session untouched.
@@ -16,6 +25,42 @@ package**, leaving the old session untouched.
 - Once the new session exists, **the UI switches to it by itself** (via the harness's `uiWorkspace.openSession`; web and desktop)
 - **The old session is stopped once the handoff completes** — it no longer keeps answering or calling tools, so it cannot race the new session over the same files
 - The old session is **only renamed with ` [已交接]`** — never archived, never deleted
+
+## Changes from upstream
+
+> **Fixing the bug below is the entire reason this fork exists.** Without it, this project would have no
+> reason to be.
+
+This project forks [easerlee/dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff)
+(`0.1.9`).
+
+### The bug: the old session keeps working after a handoff
+
+Upstream hands the work off to a new session, but **the old session's turn never stops**. What users see:
+
+- The new session is already working while **the old one keeps replying and calling tools**, both in parallel
+- Both edit the same files, overwriting each other — whichever writes last wins
+- The old session keeps burning tokens, partly cancelling out the context savings of the handoff
+- It looks like "I switched sessions, so why is the old window still moving?"
+
+The root cause: upstream only does the relay (create the new session, post the package, rename the old
+one) and **never does the hand-off** — nothing terminates the old session's turn.
+
+The fix, its timing and side effects are described in
+[The old session is stopped after a handoff](#the-old-session-is-stopped-after-a-handoff).
+Because this is a behaviour change, `stopOldSession: false` restores the upstream behaviour.
+
+### Comparison
+
+| | Upstream `0.1.9` | This fork `0.2.0` |
+|---|---|---|
+| Old session after handoff | **Keeps replying and calling tools**, running in parallel and racing the new session over the same files | **Terminated immediately** (`stopOldSession`, on by default) |
+| Queued pending input | Kept, so the loop opens another turn after the abort | Cleared as well (`keepInbox: false`) |
+| When stopping fails | — | Reported honestly as `failed` with the reason, never claimed as success |
+| Opting out | — | `stopOldSession: false` restores upstream behaviour |
+
+Beyond these changes, the trigger logic, package format, client-side switching and config key names all
+follow upstream. See [CHANGELOG.md](CHANGELOG.md) for the full difference.
 
 ## Requirements
 
@@ -254,13 +299,24 @@ to `disabled: true`, set `maxCompactions` to `0`, and keep `thresholdRatio` at t
    / tarball, triggered manually with `/handoff`, with a model-generated summary. The npm name is this one
    (the one that triggers on its own)
 
-## Credits and provenance
+## Credits
 
-This repository continues the work of [`easerlee/dsh-session-handoff`](https://github.com/easerlee/dsh-session-handoff)
-(MIT). The upstream plugin hands the session off but leaves the old session running; the change here is that
-**the old session is stopped once the handoff completes** (see "The old session is stopped after a handoff").
-The original copyright notice is kept in `LICENSE`.
+- **Upstream author [easerlee](https://github.com/easerlee)** —
+  [dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff).
+  The trigger conditions, the package-extraction strategy, the client-side auto-switching and most of the
+  overall design come from that version; without it this fork would not exist.
+- The upstream README's hard-won findings — the verified environment, why `uiWorkspace.openSession` was
+  chosen, how context pressure and the compaction count work together — are carried over here as well.
+
+## Repositories
+
+This fork: <https://github.com/Lipeinh/dsh-session-handoff>
+
+Upstream: <https://github.com/easerlee/dsh-session-handoff>
+
+Issues and suggestions are welcome.
 
 ## License
 
-MIT
+MIT. Based on [`easerlee/dsh-session-handoff`](https://github.com/easerlee/dsh-session-handoff),
+**with the original copyright notice preserved**; see [LICENSE](LICENSE) for the changes added in `0.2.0`.

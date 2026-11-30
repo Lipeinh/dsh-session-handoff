@@ -2,9 +2,16 @@
 
 [English](README.en.md) | 中文
 
+> **本仓库是对原作者 [easerlee](https://github.com/easerlee) 的
+> [dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff) 的改进版。**
+>
+> 原版已经能把会话交接到新会话，但**交接后原会话仍在继续回复、继续调工具**，两边同时干活。
+> 本版补上的核心改动就是：**交接完成后立即终止原会话**。其余功能（触发条件、交接包内容、
+> 客户端切换等）沿用原版设计，一并致谢原作者。原版权声明保留在 [LICENSE](LICENSE)。
+
 DSH 插件：上下文压力到阈值时，把当前工作**交接给一个新会话**。
 
-长会话到后段会退化（作者自测：约 70% 上下文后开始出现「只思考不输出」）。DSH 原生的 compaction 是
+长会话到后段会退化（原作者自测：约 70% 上下文后开始出现「只思考不输出」）。DSH 原生的 compaction 是
 **就地压缩**——用摘要替换原文，历史被改写。本插件走另一条路：**开一个新会话 + 一份可审阅的
 交接包**，旧会话原样留着。
 
@@ -14,6 +21,39 @@ DSH 插件：上下文压力到阈值时，把当前工作**交接给一个新�
 - 新会话建好后**界面自动切过去**（走 harness 的 `uiWorkspace.openSession`；web / 桌面端）
 - **交接完成后自动终止原会话**——原会话不再继续回复、不再继续调工具，不会跟新会话抢同一批文件
 - 旧会话**只改名加 ` [已交接]`**，不归档不删除
+
+## 相比原版的改动
+
+> **这个 fork 存在的唯一理由，就是修掉下面这一个 bug。** 如果原版没有它，本项目没有必要存在。
+
+本项目从 [easerlee/dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff)
+（`0.1.9`）fork 而来。
+
+### 修的 bug：交接完成后，原会话仍在继续干活
+
+原版把工作交接给新会话之后，**原会话的那一轮并没有停下来**。实际表现是：
+
+- 新会话已经在接着干了，旧会话那一边**还在继续回复、继续调工具**，两个会话并行
+- 两边同时改同一批文件，改动互相覆盖，**谁最后写谁生效**
+- 旧会话仍在持续消耗 token，交接省下的上下文压力被抵消掉一部分
+- 用户会看到「已经换会话了，怎么旧窗口还在动」
+
+根因是原版只做了接力（建新会话 + 发交接包 + 改名），**没有做交棒**——没有任何一步去终止原会话的回合。
+
+本版的修法、时序与副作用，详见 [交接后原会话会被终止](#交接后原会话会被终止)。
+这是一个行为变更，所以提供 `stopOldSession: false` 可以关掉、回到原版行为。
+
+### 改动对照
+
+| | 原版 `0.1.9` | 本版 `0.2.0` |
+|---|---|---|
+| 交接后原会话 | **继续回复、继续调工具**，与新会话并行，抢同一批文件 | **立即终止**（`stopOldSession`，默认开） |
+| 队列中待发输入 | 保留，回合中止后会再开一轮 | 一并清除（`keepInbox: false`） |
+| 终止失败时 | — | 明确上报 `failed` + 原因，不谎报成功 |
+| 可关闭 | — | `stopOldSession: false` 回到原版行为 |
+
+除上述改动外，触发逻辑、交接包格式、客户端切换、配置项名称等均沿用原版。
+详细差异见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 运行环境
 
@@ -250,9 +290,19 @@ node test/handoff-stop.test.mjs
 
 见 [CHANGELOG.md](CHANGELOG.md)。
 
+## 致谢
+
+- 原作者 **[easerlee](https://github.com/easerlee)**：
+  [dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff)。
+  本项目的触发条件、交接包提取策略、客户端自动切会话等主体设计均来自该版本，没有它就没有这个改进版。
+- 原版 README 中记录的验证环境、`uiWorkspace.openSession` 的选择依据、压缩事件与压力的配合方式等
+  实践经验，也一并沿用。
+
 ## 仓库
 
-源码：<https://github.com/Lipeinh/dsh-session-handoff>
+源码：<https://github.com/Lipeinh/dsh-session-handoff>（本改进版）
+
+上游：<https://github.com/easerlee/dsh-session-handoff>（原作者版本）
 
 问题与建议请开 issue。
 
@@ -260,4 +310,5 @@ node test/handoff-stop.test.mjs
 
 MIT。本项目基于 [easerlee](https://github.com/easerlee) 的
 [dsh-session-handoff](https://github.com/easerlee/dsh-session-handoff) 修改，
-保留原作者版权；`0.2.0` 起新增的「交接后终止原会话」等改动见 CHANGELOG。
+**保留原作者版权声明**；`0.2.0` 起新增的「交接后终止原会话」等改动见 CHANGELOG。
+详见 [LICENSE](LICENSE)。
