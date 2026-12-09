@@ -64,22 +64,54 @@ DSH 插件：上下文压力到阈值时，把当前工作**交接给一个新�
 
 ## 安装
 
-### 桌面端（profile `desktop`）
+> ⚠️ **请务必从本仓库安装，不要用 npm 上的同名包。**
+>
+> npm 和社区索引里的 `dsh-session-handoff` 是**上游原版 0.1.9**，**不含**本仓库的修复。
+> 如果你按 `dsh plugin add dsh-session-handoff` 安装，装到的就是「交接后旧会话继续跑」的版本，
+> 而这个 bug 依然存在。
+
+### 方式一：从本仓库装（推荐）
 
 ```cmd
-"<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add dsh-session-handoff
+:: 桌面端 —— 先完全退出桌面端，再用它自己那套内置命令
+"<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add github:Lipeinh/dsh-session-handoff
 ```
+
+```bash
+# web 端
+dsh plugin --profile web add github:Lipeinh/dsh-session-handoff
+```
+
+装完检查版本必须是 **0.2.0 或更高**：
+
+```bash
+node -e "console.log(require('dsh-session-handoff/package.json').version)"
+# 期望输出 0.2.0 —— 如果还是 0.1.9，说明装错了包
+```
+
+### 方式二：本地开发（改代码即时生效）
+
+把仓库克隆到任意目录，然后在 profile 的 `package.json` 里用 `link:` 指向它：
+
+```json
+{
+  "dependencies": {
+    "dsh-session-handoff": "link:D:/path/to/dsh-session-handoff"
+  }
+}
+```
+
+这样 `node_modules/dsh-session-handoff` 是指向源码的 Junction，改完代码重启即生效，
+而且**再跑 `pnpm install` 也不会被覆盖**回注册表版本。
+
+### 桌面端注意事项
 
 - `desktop` 是 Electron 保留的 profile，**只能用它自己那套内置命令**。别处装的 npm CLI 会直接拒绝：
   `error: profile "desktop" is managed exclusively by the Electron application`
 - 先**打开过一次桌面端**（profile 才会被初始化），执行前**完全退出**它 —— profile 有写锁，不退出会一直等
 - 桌面端 `$DSH_HOME` 默认是 `%USERPROFILE%\.dsh`，profile 目录即 `%USERPROFILE%\.dsh\profiles\desktop`
 
-### web 端（profile `web`）
-
-```bash
-dsh plugin --profile web add dsh-session-handoff
-```
+### web 端注意事项
 
 - `web` profile **首次使用时自动初始化**，不用手工建；目录是 `$DSH_HOME/profiles/web`
 - web 端跑在独立 home 时（启动脚本里设了 `DSH_HOME`），要用**那一套**的 `dsh`/`dsh.cmd`，
@@ -87,11 +119,9 @@ dsh plugin --profile web add dsh-session-handoff
 
 ### 两端都一样的地方
 
-装完**重启对应的那一端**——bundle 列表只在启动时读一次。其余：
+装完**重启对应的那一端**——bundle 列表只在启动时读一次，**改完代码不重启不会生效**。其余：
 
-- npm 包名是 `dsh-session-handoff`（`dsh-handoff` 这个名字已被另一个插件占用）
 - 一条命令会同时把包写进 profile 的 `dependencies` 和 `dsh.profile.bundles`，不用手动改文件
-- 不走 npm 也行：`add github:easerlee/dsh-session-handoff`（同样的代码，只是每次装都拉仓库）
 
 确认挂上了（web 端 / 命令行）：
 
@@ -268,8 +298,54 @@ curl http://127.0.0.1:<端口>/api/handoff/status
    `没有可用会话（session 缺失）`
 5. **终止原会话只对活跃会话有效**：原会话已被卸载/进程重启过时返回 `not-live`，
    此时也没有在跑的东西需要停
-6. **另有一个同名插件**：同样叫 `dsh-session-handoff`，走源码/tarball 分发，靠 `/handoff` 手动触发、
-   总结由模型生成；npm 上的这个名字是这份（带自动触发）
+6. **npm 上的同名包是上游原版，不含本仓库的修复**（见下方排错）
+
+## 排错：交接后原会话还在回复
+
+如果交接完成后旧会话仍在动，按顺序查这四条：
+
+### 1. 装的是不是本仓库的版本？
+
+```bash
+node -e "console.log(require('dsh-session-handoff/package.json').version)"
+```
+
+**`0.1.9` = 装错包了**（那是上游原版，没有终止逻辑）。必须是 `0.2.0` 或更高。
+装错的修法见上方「安装 —— 方式一」。
+
+### 2. 代码是否正确生效
+
+直接检查安装目录里的源码有没有终止逻辑：
+
+```bash
+# 有输出 = 含修复；无输出 = 仍是原版
+grep -c stopSessionWork "$(node -p "require.resolve('dsh-session-handoff/package.json')" | xargs dirname)/lib/index.js"
+```
+
+### 3. 重启了吗？
+
+**bundle 只在启动时加载一次**。装了新版本、或改了源码，都必须**完全退出并重开**桌面端
+（不是关窗口，是退到托盘退出 / 结束进程）。未重启时进程里跑的还是旧代码。
+
+### 4. 是不是被重装覆盖了？
+
+`pnpm install`、`dsh plugin add` 等操作会把 `node_modules` 里的包**还原成注册表版本**，
+覆盖掉手工修改。这就是为什么本地开发要用 `link:`（见「安装 —— 方式二」）：
+Junction 指向源码，重装不会丢。
+
+### 5. 终止失败时会如实上报
+
+`handoff_now` 的返回值里有 `stopped` 字段：
+
+| `stopped` | 含义 |
+|---|---|
+| `canceled` | 已按下停止 |
+| `idle` | 原会话本来就空闲，无需终止 |
+| `not-live` | 原会话不在活跃表里（已卸载/进程重启过） |
+| `disabled` | 配置里 `stopOldSession: false` |
+| `failed` | 出错，原因在 `stopError` |
+
+如果是 `failed`，把 `stopError` 的内容和宿主日志一起贴到 issue。
 
 ## 开发与测试
 

@@ -72,11 +72,47 @@ follow upstream. See [CHANGELOG.md](CHANGELOG.md) for the full difference.
 
 ## Install
 
-### Desktop app (profile `desktop`)
+> ⚠️ **Install from this repository — not the same-named package on npm.**
+>
+> `dsh-session-handoff` on npm and in community indexes is **upstream 0.1.9**, which does **not**
+> contain this fork's fix. Installing it with `dsh plugin add dsh-session-handoff` gives you the version
+> where the old session keeps running — the bug is still there.
+
+### Option 1: from this repository (recommended)
 
 ```cmd
-"<DSH install dir>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add dsh-session-handoff
+:: desktop — fully quit the app first, then use its own bundled command
+"<DSH install dir>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add github:Lipeinh/dsh-session-handoff
 ```
+
+```bash
+# dsh web
+dsh plugin --profile web add github:Lipeinh/dsh-session-handoff
+```
+
+Then confirm the version is **0.2.0 or higher**:
+
+```bash
+node -e "console.log(require('dsh-session-handoff/package.json').version)"
+# expect 0.2.0 — if it still says 0.1.9, you installed the wrong package
+```
+
+### Option 2: local development (edits take effect directly)
+
+Clone the repository anywhere, then point the profile's `package.json` at it with `link:`:
+
+```json
+{
+  "dependencies": {
+    "dsh-session-handoff": "link:D:/path/to/dsh-session-handoff"
+  }
+}
+```
+
+`node_modules/dsh-session-handoff` then becomes a junction to the source, so edits take effect after a
+restart — and **a later `pnpm install` will not overwrite it** with the registry version.
+
+### Desktop notes
 
 - `desktop` is the profile reserved for Electron, so **only the desktop app's own bundled command can
   manage it**. An npm-installed CLI refuses outright:
@@ -86,11 +122,7 @@ follow upstream. See [CHANGELOG.md](CHANGELOG.md) for the full difference.
 - The desktop `$DSH_HOME` defaults to `%USERPROFILE%\.dsh`, so the profile lives at
   `%USERPROFILE%\.dsh\profiles\desktop`
 
-### `dsh web` (profile `web`)
-
-```bash
-dsh plugin --profile web add dsh-session-handoff
-```
+### `dsh web` notes
 
 - The `web` profile **initializes itself on first use** — no manual setup; it lives at
   `$DSH_HOME/profiles/web`
@@ -99,12 +131,11 @@ dsh plugin --profile web add dsh-session-handoff
 
 ### Both sides
 
-Then **restart the side you installed into** — the bundle list is read once at startup. Also:
+Then **restart the side you installed into** — the bundle list is read once at startup, and **code
+changes do not take effect without a restart**. Also:
 
-- The npm package is `dsh-session-handoff` (the name `dsh-handoff` was already taken by another plugin)
 - The command writes the package into the profile's `dependencies` *and* `dsh.profile.bundles`, so no
   manual file editing is needed
-- Without npm: `add github:easerlee/dsh-session-handoff` (same code, just pulled from the repo each time)
 
 Check it is live (web / CLI):
 
